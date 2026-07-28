@@ -80,7 +80,12 @@ Tests run in CI on every push. To run them locally:
 $ uv run pytest
 ```
 
-This creates a `.venv` with the project and dev dependencies installed, so no manual setup is needed.
+This creates a `.venv` with the project and dev dependencies installed, so no manual setup is needed. `uv run httpybench`
+always runs the working tree, while the globally installed command is a snapshot - refresh it after changes with:
+
+```bash
+$ uv tool install . --reinstall
+```
 
 ## Disclaimer
 This is not meant as a Denial Of Service tool, it would be a pretty bad one at that... It's basically meant to be an
