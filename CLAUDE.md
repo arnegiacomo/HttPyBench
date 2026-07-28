@@ -26,3 +26,4 @@ Everything happens in `httpybench.py`. `main()` reads the cURL command from the 
 
 - Commit straight to `main` with conventional commits: `type: description` (e.g. `fix: add timeout option`); no issue refs
 - CI (GitHub Actions) runs pytest on every push to `main` and on PRs
+- After changing the code, refresh the globally installed tool with `uv tool install . --reinstall` so the `httpybench` command picks up the changes
