@@ -256,7 +256,9 @@ def main(
 
 
 def cli():
-    typer.run(main)
+    app = typer.Typer(add_completion=False)
+    app.command(context_settings={"help_option_names": ["-h", "--help"]})(main)
+    app()
 
 
 if __name__ == "__main__":
