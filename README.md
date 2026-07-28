@@ -62,6 +62,9 @@ $ httpybench --help
 │ --request_delay          <int range> [x>=0]  Number of seconds to sleep      │
 │                                              between cURL commands.          │
 │                                              [default: 5]                    │
+│ --timeout                <int range> [x>=1]  Number of seconds to wait for a │
+│                                              response before timing out.     │
+│                                              [default: 30]                   │
 │ --savefile       -s      <str>               File to save results in json    │
 │                                              format. Results will not be     │
 │                                              saved if omitted.               │

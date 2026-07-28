@@ -17,11 +17,12 @@ DEFAULT_REQUESTS = 10
 DEFAULT_THREADS = 1
 DEFAULT_THREAD_CREATION_DELAY = 0
 DEFAULT_REQUEST_DELAY = 5
+DEFAULT_TIMEOUT = 30
 
 RESULT_QUEUE = queue.Queue()
 
 
-def benchmark_worker(context, requests, request_delay):
+def benchmark_worker(context, requests, request_delay, timeout):
     url = context.url
     method = context.method
     cookies = context.cookies
@@ -45,24 +46,35 @@ def benchmark_worker(context, requests, request_delay):
                 cookies=cookies,
                 headers=headers,
                 json=payload,
+                timeout=timeout,
             )
             end_time = time.time()
             delta_time = end_time - start_time
             response_times.append(delta_time)
 
-            if response.status_code == 200:
+            if response.ok:
                 successes += 1
 
-            print(f"[{threading.current_thread().name}] Recieved response...")
+            print(f"[{threading.current_thread().name}] Received response...")
             print(f"[{threading.current_thread().name}] Response status code: {response.status_code}")
             print(f"[{threading.current_thread().name}] Response time: {round(delta_time * 1000)}ms")
 
-        except requests.exceptions.ConnectionError as e:
-            print(f"[{threading.current_thread().name}] Connection refused when sending request to {url}")
+        except r.exceptions.RequestException as e:
+            print(f"[{threading.current_thread().name}] Request to {url} failed")
             print(f"[{threading.current_thread().name}] Error: {e}")
 
         if requests - i > 1:
             time.sleep(request_delay)
+
+    if not response_times:
+        RESULT_QUEUE.put({
+            "Thread Name": threading.current_thread().name,
+            "Successful responses": 0,
+            "Success rate": 0.0,
+            "Response times": [],
+        })
+        print(f"[{threading.current_thread().name}] has finished! All requests failed.")
+        return
 
     average_response_time = sum(response_times) / len(response_times)
     median_response_time = statistics.median(response_times)
@@ -105,8 +117,9 @@ def print_results(benchmark_time):
     if len(result_list) > 1:
         result_list = sorted(result_list, key=lambda x: x['Thread Name'])
 
-        # Calculate the sum of values in the result_list using dictionary comprehension
-        sum_results = {k: sum(r[k] for r in result_list) for k in result_list[0] if k != "Thread Name"}
+        # Failed threads report fewer stats, so only average keys present in every result
+        common_keys = [k for k in result_list[0] if all(k in res for res in result_list)]
+        sum_results = {k: sum(res[k] for res in result_list) for k in common_keys if k != "Thread Name"}
 
         # Calculate the average of the values in the sum_results and create average_result
         num_results = len(result_list)
@@ -151,7 +164,7 @@ def save_results(benchmark_info, savefile):
         f.close()
 
 
-def print_run_info(context, requests, threads, thread_creation_delay, request_delay):
+def print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout):
     # Truncate the URL if it's longer than 60 characters
     truncated_url = context.url[:60] + "..." if len(context.url) > 60 else context.url
 
@@ -161,16 +174,17 @@ def print_run_info(context, requests, threads, thread_creation_delay, request_de
         ["Worker threads:", threads],
         ["Thread creation delay:", thread_creation_delay],
         ["Time between requests:", request_delay],
+        ["Request timeout:", timeout],
     ]
 
     print(tabulate(table, colalign=["center", "left"], tablefmt="grid"))
     print(f"\nStarting benchmarks...\n")
 
 
-def run_threads(context, requests, request_delay, number_of_threads, thread_creation_delay):
+def run_threads(context, requests, request_delay, number_of_threads, thread_creation_delay, timeout):
     worker_threads = []
     for i in range(number_of_threads):
-        thread = threading.Thread(target=benchmark_worker, args=(context, requests, request_delay),
+        thread = threading.Thread(target=benchmark_worker, args=(context, requests, request_delay, timeout),
                                   name=f"Worker thread {i}")
         thread.start()
         worker_threads.append(thread)
@@ -192,6 +206,8 @@ def main(
                                                   help='Delay between creation of worker threads.', min=0),
         request_delay: int = typer.Option(DEFAULT_REQUEST_DELAY, "--request_delay",
                                         help='Number of seconds to sleep between cURL commands.', min=0),
+        timeout: int = typer.Option(DEFAULT_TIMEOUT, "--timeout",
+                                    help='Number of seconds to wait for a response before timing out.', min=1),
         savefile: str = typer.Option(None, "--savefile", "-s",
                                      help='File to save results in json format. Results will not be saved if omitted.'),
 
@@ -213,14 +229,15 @@ def main(
         "Requests": requests,
         "Threads": threads,
         "Creation_delay": thread_creation_delay,
-        "Request_delay": request_delay
+        "Request_delay": request_delay,
+        "Timeout": timeout
     }
 
-    print_run_info(context, requests, threads, thread_creation_delay, request_delay)
+    print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout)
 
     before_requests = datetime.now()
 
-    run_threads(context, requests, request_delay, threads, thread_creation_delay)
+    run_threads(context, requests, request_delay, threads, thread_creation_delay, timeout)
 
     after_requests = datetime.now()
     benchmark_time = after_requests - before_requests
