@@ -72,6 +72,16 @@ $ httpybench --help
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
+## Development
+
+Tests run in CI on every push. To run them locally:
+
+```bash
+$ uv run pytest
+```
+
+This creates a `.venv` with the project and dev dependencies installed, so no manual setup is needed.
+
 ## Disclaimer
 This is not meant as a Denial Of Service tool, it would be a pretty bad one at that... It's basically meant to be an
 easy-to-use tool to benchmark endpoints for your applications, e.g. for testing your REST-API endpoints, either locally or deployed.

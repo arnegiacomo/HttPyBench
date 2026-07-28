@@ -1,0 +1,131 @@
+import json
+import threading
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+import requests
+
+import httpybench
+
+
+def make_context(url="http://test.local/"):
+    return SimpleNamespace(url=url, method="get", cookies={}, headers={}, data=None)
+
+
+def full_result(name, response_time=0.1):
+    return {
+        "Thread Name": name,
+        "Average response time": response_time,
+        "Median response time": response_time,
+        "Fastest response time": response_time,
+        "Slowest response time": response_time,
+        "Successful responses": 1,
+        "Success rate": 1.0,
+        "Response times": [response_time],
+    }
+
+
+@pytest.fixture(autouse=True)
+def clear_result_queue():
+    while not httpybench.RESULT_QUEUE.empty():
+        httpybench.RESULT_QUEUE.get_nowait()
+
+
+def test_worker_success():
+    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=True, status_code=200)):
+        httpybench.benchmark_worker(make_context(), 3, 0, 30)
+
+    result = httpybench.RESULT_QUEUE.get_nowait()
+    assert result["Successful responses"] == 3
+    assert result["Success rate"] == 1.0
+    assert len(result["Response times"]) == 3
+    assert "Average response time" in result
+
+
+def test_worker_all_requests_fail():
+    with mock.patch("httpybench.r.request", side_effect=requests.exceptions.ConnectionError("refused")):
+        httpybench.benchmark_worker(make_context(), 2, 0, 30)
+
+    result = httpybench.RESULT_QUEUE.get_nowait()
+    assert result["Successful responses"] == 0
+    assert result["Success rate"] == 0.0
+    assert result["Response times"] == []
+    assert "Average response time" not in result
+
+
+def test_worker_non_2xx_counts_as_failure():
+    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=False, status_code=500)):
+        httpybench.benchmark_worker(make_context(), 1, 0, 30)
+
+    result = httpybench.RESULT_QUEUE.get_nowait()
+    assert result["Successful responses"] == 0
+    assert result["Success rate"] == 0.0
+    assert "Response time" in result
+
+
+def test_worker_passes_timeout_to_request():
+    context = make_context()
+    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=True, status_code=200)) as request:
+        httpybench.benchmark_worker(context, 1, 0, 7)
+
+    request.assert_called_once_with("get", context.url, cookies={}, headers={}, json=None, timeout=7)
+
+
+def test_print_results_with_mixed_success_and_failure(capsys):
+    httpybench.RESULT_QUEUE.put(full_result("Worker thread 0"))
+    httpybench.RESULT_QUEUE.put({
+        "Thread Name": "Worker thread 1",
+        "Successful responses": 0,
+        "Success rate": 0.0,
+        "Response times": [],
+    })
+
+    httpybench.print_results(timedelta(seconds=1))
+
+    out = capsys.readouterr().out
+    assert "Worker thread 0" in out
+    assert "Worker thread 1" in out
+    assert "Average results" in out
+
+
+def test_save_results_creates_and_appends(tmp_path):
+    savefile = tmp_path / "results.json"
+    benchmark_info = {"Time": datetime.now(), "Requests": 1}
+    httpybench.RESULT_QUEUE.put(full_result("Worker thread 0"))
+
+    httpybench.save_results(benchmark_info, str(savefile))
+    assert len(json.loads(savefile.read_text())) == 1
+
+    httpybench.save_results(benchmark_info, str(savefile))
+    assert len(json.loads(savefile.read_text())) == 2
+
+
+def test_end_to_end_against_local_server(tmp_path, capsys):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    curl_file = tmp_path / "curl.txt"
+    curl_file.write_text(f'curl "http://127.0.0.1:{port}/"')
+
+    try:
+        with curl_file.open() as f:
+            httpybench.main(file=f, requests=2, threads=1, thread_creation_delay=0,
+                            request_delay=0, timeout=5, savefile=None)
+    finally:
+        server.shutdown()
+
+    out = capsys.readouterr().out
+    assert "Worker thread 0" in out
+    assert "100.00%" in out
