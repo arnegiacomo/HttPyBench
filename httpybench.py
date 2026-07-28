@@ -38,6 +38,7 @@ def benchmark_worker(context, requests, request_delay, timeout):
     if data:
         payload = json.loads(data)
 
+    session = r.Session()
     response_times = []
     successes = 0
 
@@ -46,7 +47,7 @@ def benchmark_worker(context, requests, request_delay, timeout):
         try:
             print(f"[{threading.current_thread().name}] Sending request...")
             start_time = time.time()
-            response = r.request(
+            response = session.request(
                 method,
                 url,
                 cookies=cookies,

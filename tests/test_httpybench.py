@@ -35,7 +35,8 @@ def clear_result_queue():
 
 
 def test_worker_success():
-    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=True, status_code=200)):
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.return_value = mock.Mock(ok=True, status_code=200)
         httpybench.benchmark_worker(make_context(), 3, 0, 30)
 
     result = httpybench.RESULT_QUEUE.get_nowait()
@@ -48,7 +49,8 @@ def test_worker_success():
 
 
 def test_worker_all_requests_fail():
-    with mock.patch("httpybench.r.request", side_effect=requests.exceptions.ConnectionError("refused")):
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.side_effect = requests.exceptions.ConnectionError("refused")
         httpybench.benchmark_worker(make_context(), 2, 0, 30)
 
     result = httpybench.RESULT_QUEUE.get_nowait()
@@ -59,7 +61,8 @@ def test_worker_all_requests_fail():
 
 
 def test_worker_non_2xx_counts_as_failure():
-    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=False, status_code=500)):
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.return_value = mock.Mock(ok=False, status_code=500)
         httpybench.benchmark_worker(make_context(), 1, 0, 30)
 
     result = httpybench.RESULT_QUEUE.get_nowait()
@@ -70,10 +73,12 @@ def test_worker_non_2xx_counts_as_failure():
 
 def test_worker_passes_timeout_to_request():
     context = make_context()
-    with mock.patch("httpybench.r.request", return_value=mock.Mock(ok=True, status_code=200)) as request:
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.return_value = mock.Mock(ok=True, status_code=200)
         httpybench.benchmark_worker(context, 1, 0, 7)
 
-    request.assert_called_once_with("get", context.url, cookies={}, headers={}, json=None, timeout=7)
+    session_cls.return_value.request.assert_called_once_with(
+        "get", context.url, cookies={}, headers={}, json=None, timeout=7)
 
 
 def test_print_results_with_mixed_success_and_failure(capsys):
