@@ -68,7 +68,11 @@ $ httpybench --help
 │ --savefile       -s      <str>               File to save results in json    │
 │                                              format. Results will not be     │
 │                                              saved if omitted.               │
-│ --help                                       Show this message and exit.     │
+│ --proxy          -p      <str>               Proxy to route requests         │
+│                                              through, e.g. localhost:9999.   │
+│                                              Scheme defaults to http:// if   │
+│                                              omitted.                        │
+│ --help           -h                          Show this message and exit.     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

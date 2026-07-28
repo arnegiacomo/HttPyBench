@@ -78,7 +78,26 @@ def test_worker_passes_timeout_to_request():
         httpybench.benchmark_worker(context, 1, 0, 7)
 
     session_cls.return_value.request.assert_called_once_with(
-        "get", context.url, cookies={}, headers={}, json=None, timeout=7)
+        "get", context.url, cookies={}, headers={}, json=None, timeout=7, proxies=None)
+
+
+def test_worker_passes_proxies_to_request():
+    context = make_context()
+    proxies = {"http": "http://localhost:9999", "https": "http://localhost:9999"}
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.return_value = mock.Mock(ok=True, status_code=200)
+        httpybench.benchmark_worker(context, 1, 0, 30, proxies)
+
+    session_cls.return_value.request.assert_called_once_with(
+        "get", context.url, cookies={}, headers={}, json=None, timeout=30, proxies=proxies)
+
+
+def test_build_proxies_adds_default_scheme():
+    assert httpybench.build_proxies("localhost:9999") == {
+        "http": "http://localhost:9999", "https": "http://localhost:9999"}
+    assert httpybench.build_proxies("socks5://localhost:1080") == {
+        "http": "socks5://localhost:1080", "https": "socks5://localhost:1080"}
+    assert httpybench.build_proxies(None) is None
 
 
 def test_print_results_with_mixed_success_and_failure(capsys):
@@ -129,7 +148,7 @@ def test_end_to_end_against_local_server(tmp_path, capsys):
     try:
         with curl_file.open() as f:
             httpybench.main(file=f, requests=2, threads=1, thread_creation_delay=0,
-                            request_delay=0, timeout=5, savefile=None)
+                            request_delay=0, timeout=5, savefile=None, proxy=None)
     finally:
         server.shutdown()
 

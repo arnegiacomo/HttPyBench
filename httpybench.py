@@ -23,12 +23,20 @@ DEFAULT_TIMEOUT = 30
 RESULT_QUEUE = queue.Queue()
 
 
+def build_proxies(proxy):
+    if not proxy:
+        return None
+    if "://" not in proxy:
+        proxy = f"http://{proxy}"
+    return {"http": proxy, "https": proxy}
+
+
 def percentile(values, p):
     values = sorted(values)
     return values[math.ceil(p / 100 * len(values)) - 1]
 
 
-def benchmark_worker(context, requests, request_delay, timeout):
+def benchmark_worker(context, requests, request_delay, timeout, proxies=None):
     url = context.url
     method = context.method
     cookies = context.cookies
@@ -54,6 +62,7 @@ def benchmark_worker(context, requests, request_delay, timeout):
                 headers=headers,
                 json=payload,
                 timeout=timeout,
+                proxies=proxies,
             )
             end_time = time.time()
             delta_time = end_time - start_time
@@ -173,7 +182,7 @@ def save_results(benchmark_info, savefile):
         f.close()
 
 
-def print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout):
+def print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout, proxy=None):
     # Truncate the URL if it's longer than 60 characters
     truncated_url = context.url[:60] + "..." if len(context.url) > 60 else context.url
 
@@ -185,15 +194,17 @@ def print_run_info(context, requests, threads, thread_creation_delay, request_de
         ["Time between requests:", request_delay],
         ["Request timeout:", timeout],
     ]
+    if proxy:
+        table.append(["Proxy:", proxy])
 
     print(tabulate(table, colalign=["center", "left"], tablefmt="grid"))
     print(f"\nStarting benchmarks...\n")
 
 
-def run_threads(context, requests, request_delay, number_of_threads, thread_creation_delay, timeout):
+def run_threads(context, requests, request_delay, number_of_threads, thread_creation_delay, timeout, proxies=None):
     worker_threads = []
     for i in range(number_of_threads):
-        thread = threading.Thread(target=benchmark_worker, args=(context, requests, request_delay, timeout),
+        thread = threading.Thread(target=benchmark_worker, args=(context, requests, request_delay, timeout, proxies),
                                   name=f"Worker thread {i}")
         thread.start()
         worker_threads.append(thread)
@@ -219,6 +230,8 @@ def main(
                                     help='Number of seconds to wait for a response before timing out.', min=1),
         savefile: str = typer.Option(None, "--savefile", "-s",
                                      help='File to save results in json format. Results will not be saved if omitted.'),
+        proxy: str = typer.Option(None, "--proxy", "-p",
+                                  help='Proxy to route requests through, e.g. localhost:9999. Scheme defaults to http:// if omitted.'),
 
 ):
     f = Figlet(font='slant')
@@ -232,6 +245,7 @@ def main(
         curl = file.read().encode().decode('unicode_escape')
 
     context = uncurl.parse_context(curl)
+    proxies = build_proxies(proxy)
     benchmark_info = {
         "Time": datetime.now(),
         "Context": context,
@@ -239,14 +253,15 @@ def main(
         "Threads": threads,
         "Creation_delay": thread_creation_delay,
         "Request_delay": request_delay,
-        "Timeout": timeout
+        "Timeout": timeout,
+        "Proxy": proxy
     }
 
-    print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout)
+    print_run_info(context, requests, threads, thread_creation_delay, request_delay, timeout, proxy)
 
     before_requests = datetime.now()
 
-    run_threads(context, requests, request_delay, threads, thread_creation_delay, timeout)
+    run_threads(context, requests, request_delay, threads, thread_creation_delay, timeout, proxies)
 
     after_requests = datetime.now()
     benchmark_time = after_requests - before_requests
