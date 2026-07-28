@@ -7,49 +7,68 @@ A simple yet customisable CLI-based python script to benchmark cURL commands to 
 Pass a file containing a cURL command as an argument, and the script will handle the rest. If omitted, it will use the 
 value stored in your clipboard.
 
+## Installation
+
+Install as a global command with [uv](https://docs.astral.sh/uv/) (or [pipx](https://pipx.pypa.io/), same syntax):
+
+```bash
+$ git clone git@github.com:arnegiacomo/HttPyBench.git
+$ cd HttPyBench
+$ uv tool install .
+```
+
+This installs `httpybench` into an isolated environment with all dependencies and puts it on your PATH, so it can be
+run from anywhere. To uninstall, run `uv tool uninstall httpybench`.
+
 ## Example
 
 ```bash
-$ python httpybench.py example_curl.txt
+$ httpybench example_curl.txt
 ```
 
 ### Result:
 
 ```console
-+-----------------+-------------------------+------------------------+--------------------+--------------------+------------------------+----------------+
-| Thread          |   Average response time |   Median response time |   Fastest response |   Longest response |   Successful responses | Success rate   |
-+=================+=========================+========================+====================+====================+========================+================+
-| Worker thread 0 |                0.458962 |               0.458065 |           0.453733 |           0.468245 |                     10 | 100.0%         |
-+-----------------+-------------------------+------------------------+--------------------+--------------------+------------------------+----------------+
++-----------------+-------------------------+------------------------+-------------------------+-------------------------+------------------------+----------------+
+| Thread Name     | Average response time   | Median response time   | Fastest response time   | Slowest response time   |   Successful responses | Success rate   |
++=================+=========================+========================+=========================+=========================+========================+================+
+| Worker thread 0 | 3ms                     | 2ms                    | 1ms                     | 7ms                     |                     10 | 100.00%        |
++-----------------+-------------------------+------------------------+-------------------------+-------------------------+------------------------+----------------+
 ```
 
 ## Usage
 ```bash
-$ python httpybench.py --help
+$ httpybench --help
 ```
 
 ```console
-Usage: httpybench.py [OPTIONS] [FILE]
+ Usage: httpybench [OPTIONS] [file]
 
-Arguments:
-  [FILE]  Path to file containing a cURL command to run. Will use clipboard
-          value if not provided. Must only contain a single valid cURL
-          command!
-
-Options:
-  -r, --requests INTEGER RANGE  Number of times to run cURL command on each
-                                worker thread.  [default: 10; x>=1]
-  -t, --threads INTEGER RANGE   Number of worker threads to run cURL commands
-                                in parallel.  [default: 1; x>=1]
-  -d, --delay INTEGER RANGE     Delay between creation of worker threads.
-                                [default: 0; x>=0]
-  --refreshtime INTEGER RANGE   Number of seconds between cURL commands.
-                                [default: 5; x>=0]
-  -s, --savefile TEXT           File to save results in json format. Results
-                                will not be saved if omitted.
-  --help                        Show this message and exit.
- ```
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│   file      <filename>  Path to file containing a cURL command to run. Will  │
+│                         use clipboard value if not provided. Must only       │
+│                         contain a single valid cURL command!                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --requests       -r      <int range> [x>=1]  Number of times to run cURL     │
+│                                              command on each worker thread.  │
+│                                              [default: 10]                   │
+│ --threads        -t      <int range> [x>=1]  Number of worker threads to run │
+│                                              cURL commands in parallel.      │
+│                                              [default: 1]                    │
+│ --delay          -d      <int range> [x>=0]  Delay between creation of       │
+│                                              worker threads.                 │
+│                                              [default: 0]                    │
+│ --request_delay          <int range> [x>=0]  Number of seconds to sleep      │
+│                                              between cURL commands.          │
+│                                              [default: 5]                    │
+│ --savefile       -s      <str>               File to save results in json    │
+│                                              format. Results will not be     │
+│                                              saved if omitted.               │
+│ --help                                       Show this message and exit.     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
 
 ## Disclaimer
 This is not meant as a Denial Of Service tool, it would be a pretty bad one at that... It's basically meant to be an
-easy-to-use tool to benchmark endpoints for your applications, e.g. for testing microservices running locally. 
+easy-to-use tool to benchmark endpoints for your applications, e.g. for testing your REST-API endpoints, either locally or deployed.

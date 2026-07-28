@@ -229,5 +229,9 @@ def main(
     save_results(benchmark_info, savefile)
 
 
-if __name__ == "__main__":
+def cli():
     typer.run(main)
+
+
+if __name__ == "__main__":
+    cli()
