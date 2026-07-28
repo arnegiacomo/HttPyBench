@@ -7,6 +7,7 @@ from unittest import mock
 
 import pytest
 import requests
+import uncurl
 
 import httpybench
 
@@ -98,6 +99,15 @@ def test_build_proxies_adds_default_scheme():
     assert httpybench.build_proxies("socks5://localhost:1080") == {
         "http": "socks5://localhost:1080", "https": "socks5://localhost:1080"}
     assert httpybench.build_proxies(None) is None
+
+
+def test_cookie_flag_parsed_as_cookies_not_body():
+    curl = "curl 'http://test.local/' -X 'POST' -b 'a=1; b=2' -H 'Accept: */*'"
+    context = uncurl.parse_context(httpybench.rewrite_cookie_flag(curl))
+
+    assert context.data is None
+    assert dict(context.cookies) == {"a": "1", "b": "2"}
+    assert context.method == "post"
 
 
 def test_print_results_with_mixed_success_and_failure(capsys):

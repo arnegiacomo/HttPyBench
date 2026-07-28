@@ -11,6 +11,7 @@ import pyperclip
 import uncurl
 import threading
 import queue
+import shlex
 from tabulate import tabulate
 from pyfiglet import Figlet
 
@@ -21,6 +22,17 @@ DEFAULT_REQUEST_DELAY = 5
 DEFAULT_TIMEOUT = 30
 
 RESULT_QUEUE = queue.Queue()
+
+
+def rewrite_cookie_flag(curl):
+    # curl's -b/--cookie sends cookies, but uncurl binds -b to --data-binary,
+    # so rewrite it to a Cookie header uncurl understands
+    tokens = shlex.split(curl)
+    for i, token in enumerate(tokens):
+        if token in ("-b", "--cookie") and i + 1 < len(tokens):
+            tokens[i] = "-H"
+            tokens[i + 1] = f"Cookie: {tokens[i + 1]}"
+    return shlex.join(tokens)
 
 
 def build_proxies(proxy):
@@ -244,7 +256,7 @@ def main(
         # If provided with file, read the contents of the file
         curl = file.read().encode().decode('unicode_escape')
 
-    context = uncurl.parse_context(curl)
+    context = uncurl.parse_context(rewrite_cookie_flag(curl))
     proxies = build_proxies(proxy)
     benchmark_info = {
         "Time": datetime.now(),
