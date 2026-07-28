@@ -13,7 +13,7 @@ import httpybench
 
 
 def make_context(url="http://test.local/"):
-    return SimpleNamespace(url=url, method="get", cookies={}, headers={}, data=None)
+    return SimpleNamespace(url=url, method="get", cookies={}, headers={}, data=None, verify=True)
 
 
 def full_result(name, response_time=0.1):
@@ -79,7 +79,18 @@ def test_worker_passes_timeout_to_request():
         httpybench.benchmark_worker(context, 1, 0, 7)
 
     session_cls.return_value.request.assert_called_once_with(
-        "get", context.url, cookies={}, headers={}, json=None, timeout=7, proxies=None)
+        "get", context.url, cookies={}, headers={}, json=None, timeout=7, proxies=None, verify=True)
+
+
+def test_worker_passes_verify_to_request():
+    context = make_context()
+    context.verify = False
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.return_value = mock.Mock(ok=True, status_code=200)
+        httpybench.benchmark_worker(context, 1, 0, 30)
+
+    session_cls.return_value.request.assert_called_once_with(
+        "get", context.url, cookies={}, headers={}, json=None, timeout=30, proxies=None, verify=False)
 
 
 def test_worker_passes_proxies_to_request():
@@ -90,7 +101,7 @@ def test_worker_passes_proxies_to_request():
         httpybench.benchmark_worker(context, 1, 0, 30, proxies)
 
     session_cls.return_value.request.assert_called_once_with(
-        "get", context.url, cookies={}, headers={}, json=None, timeout=30, proxies=proxies)
+        "get", context.url, cookies={}, headers={}, json=None, timeout=30, proxies=proxies, verify=True)
 
 
 def test_build_proxies_adds_default_scheme():
@@ -99,6 +110,16 @@ def test_build_proxies_adds_default_scheme():
     assert httpybench.build_proxies("socks5://localhost:1080") == {
         "http": "socks5://localhost:1080", "https": "socks5://localhost:1080"}
     assert httpybench.build_proxies(None) is None
+
+
+def test_worker_hints_once_on_ssl_error(capsys):
+    with mock.patch("httpybench.r.Session") as session_cls:
+        session_cls.return_value.request.side_effect = requests.exceptions.SSLError(
+            "unable to get local issuer certificate")
+        httpybench.benchmark_worker(make_context(), 2, 0, 30)
+
+    out = capsys.readouterr().out
+    assert out.count("--insecure") == 1
 
 
 def test_cookie_flag_parsed_as_cookies_not_body():
@@ -158,7 +179,7 @@ def test_end_to_end_against_local_server(tmp_path, capsys):
     try:
         with curl_file.open() as f:
             httpybench.main(file=f, requests=2, threads=1, thread_creation_delay=0,
-                            request_delay=0, timeout=5, savefile=None, proxy=None)
+                            request_delay=0, timeout=5, savefile=None, proxy=None, insecure=False)
     finally:
         server.shutdown()
 

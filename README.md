@@ -72,8 +72,23 @@ $ httpybench --help
 │                                              through, e.g. localhost:9999.   │
 │                                              Scheme defaults to http:// if   │
 │                                              omitted.                        │
+│ --insecure       -k                          Skip TLS certificate            │
+│                                              verification, e.g. when         │
+│                                              benchmarking through an         │
+│                                              intercepting proxy.             │
 │ --help           -h                          Show this message and exit.     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## Proxying and TLS
+
+Route requests through a proxy (e.g. mitmproxy) with `--proxy localhost:9999`. If the proxy intercepts TLS,
+certificate verification will fail - either skip verification with `--insecure`, or keep it and trust the proxy's
+CA certificate instead:
+
+```bash
+$ httpybench example_curl.txt --proxy localhost:9999 --insecure
+$ REQUESTS_CA_BUNDLE=~/.mitmproxy/mitmproxy-ca-cert.pem httpybench example_curl.txt --proxy localhost:9999
 ```
 
 ## Development

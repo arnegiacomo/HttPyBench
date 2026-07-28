@@ -54,6 +54,7 @@ def benchmark_worker(context, requests, request_delay, timeout, proxies=None):
     cookies = context.cookies
     headers = context.headers
     data = context.data
+    verify = context.verify
     payload = None
     if data:
         payload = json.loads(data)
@@ -61,6 +62,7 @@ def benchmark_worker(context, requests, request_delay, timeout, proxies=None):
     session = r.Session()
     response_times = []
     successes = 0
+    ssl_hint_shown = False
 
     for i in range(requests):
 
@@ -75,6 +77,7 @@ def benchmark_worker(context, requests, request_delay, timeout, proxies=None):
                 json=payload,
                 timeout=timeout,
                 proxies=proxies,
+                verify=verify,
             )
             end_time = time.time()
             delta_time = end_time - start_time
@@ -90,6 +93,11 @@ def benchmark_worker(context, requests, request_delay, timeout, proxies=None):
         except r.exceptions.RequestException as e:
             print(f"[{threading.current_thread().name}] Request to {url} failed")
             print(f"[{threading.current_thread().name}] Error: {e}")
+            if isinstance(e, r.exceptions.SSLError) and not ssl_hint_shown:
+                print(f"[{threading.current_thread().name}] Hint: TLS verification failed. If benchmarking "
+                      f"through an intercepting proxy (e.g. mitmproxy), re-run with --insecure or set "
+                      f"REQUESTS_CA_BUNDLE to the proxy's CA certificate.")
+                ssl_hint_shown = True
 
         if requests - i > 1:
             time.sleep(request_delay)
@@ -208,6 +216,8 @@ def print_run_info(context, requests, threads, thread_creation_delay, request_de
     ]
     if proxy:
         table.append(["Proxy:", proxy])
+    if not context.verify:
+        table.append(["TLS verification:", "off"])
 
     print(tabulate(table, colalign=["center", "left"], tablefmt="grid"))
     print(f"\nStarting benchmarks...\n")
@@ -244,6 +254,8 @@ def main(
                                      help='File to save results in json format. Results will not be saved if omitted.'),
         proxy: str = typer.Option(None, "--proxy", "-p",
                                   help='Proxy to route requests through, e.g. localhost:9999. Scheme defaults to http:// if omitted.'),
+        insecure: bool = typer.Option(False, "--insecure", "-k",
+                                      help='Skip TLS certificate verification, e.g. when benchmarking through an intercepting proxy.'),
 
 ):
     f = Figlet(font='slant')
@@ -257,6 +269,10 @@ def main(
         curl = file.read().encode().decode('unicode_escape')
 
     context = uncurl.parse_context(rewrite_cookie_flag(curl))
+    # uncurl puts curl's -k/--insecure flag in context.verify; flip it to requests semantics
+    context = context._replace(verify=not (context.verify or insecure))
+    if not context.verify:
+        r.packages.urllib3.disable_warnings()
     proxies = build_proxies(proxy)
     benchmark_info = {
         "Time": datetime.now(),
