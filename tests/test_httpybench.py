@@ -43,6 +43,8 @@ def test_worker_success():
     assert result["Success rate"] == 1.0
     assert len(result["Response times"]) == 3
     assert "Average response time" in result
+    assert result["95th percentile"] == max(result["Response times"])
+    assert result["99th percentile"] == max(result["Response times"])
 
 
 def test_worker_all_requests_fail():

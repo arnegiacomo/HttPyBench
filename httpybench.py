@@ -2,6 +2,7 @@
 import requests as r
 import time
 import json
+import math
 import statistics
 from datetime import datetime
 import typer as typer
@@ -20,6 +21,11 @@ DEFAULT_REQUEST_DELAY = 5
 DEFAULT_TIMEOUT = 30
 
 RESULT_QUEUE = queue.Queue()
+
+
+def percentile(values, p):
+    values = sorted(values)
+    return values[math.ceil(p / 100 * len(values)) - 1]
 
 
 def benchmark_worker(context, requests, request_delay, timeout):
@@ -87,6 +93,8 @@ def benchmark_worker(context, requests, request_delay, timeout):
             "Median response time": median_response_time,
             "Fastest response time": min(response_times),
             "Slowest response time": max(response_times),
+            "95th percentile": percentile(response_times, 95),
+            "99th percentile": percentile(response_times, 99),
             "Successful responses": successes,
             "Success rate": success_rate,
             "Response times": response_times
